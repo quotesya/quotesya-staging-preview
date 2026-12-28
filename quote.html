@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en-AU"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src https://fycuitevytyjsfvztjvj.supabase.co">
+<title>Your quote · QuotesYa</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:0 16px 48px;background:#eff4f1;color:#143a31;font:16px/1.52 system-ui,sans-serif}
+header,main{max-width:730px;margin:auto}header{display:flex;align-items:center;justify-content:space-between;padding:26px 3px}
+header b{font-size:22px;letter-spacing:-1px}header span{font-size:13px;color:#42675a}main{padding:clamp(20px,5vw,46px);background:white;border-radius:18px;border-top:5px solid #128365;box-shadow:0 8px 32px #113e3010;overflow-wrap:anywhere}
+h1,h2,p{margin:0}h1{letter-spacing:-.04em;font-size:clamp(26px,5vw,37px);line-height:1.16;margin:8px 0 12px}p{white-space:pre-line;color:#426257;font-size:15px;margin:4px 0}h2{margin:28px 0 12px;font-size:18px}
+.tag{font-size:12px;color:#047653;font-weight:750;text-transform:uppercase;letter-spacing:.08em}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;border-top:1px solid #e0eae6;padding:12px 0;font-variant-numeric:tabular-nums}
+.row span{min-width:0}.row b{font-weight:600;max-width:47vw;text-align:right}
+.big{font-size:20px;font-weight:700;background:#def6e9;border:none;border-radius:10px;padding:16px;margin:4px 0 18px}
+small{display:block;font-size:13px;color:#537368}canvas{height:140px;width:100%;background:#f7f9f8;border:1px dashed #76998c;touch-action:none;border-radius:10px;margin-top:12px}
+button,select{font:inherit;border-radius:9px;cursor:pointer;border:1px solid #bacfc5;background:white;color:#16493b;padding:12px 15px;max-width:100%}
+button{font-weight:650}button.primary{color:white;background:#06694e;border-color:#06694e}button:disabled{opacity:.52;cursor:wait}
+.flex{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+a{color:#0c674e}#feedback{color:#992f23;font-weight:600;margin-top:12px}
+@media print{body{background:white}main{box-shadow:none}#reply,button{display:none}.row{break-inside:avoid}}
+</style></head><body>
+<header><b>QuotesYa</b><span>STAGING · Test customer quote</span></header>
+<main id="card" aria-live="polite">Opening your quote…</main>
+<script>
+'use strict';
+var SUPA_URL = 'https://fycuitevytyjsfvztjvj.supabase.co';
+var SUPA_KEY = 'sb_publishable_1gDZ3b_IA9T7lqJ4mKloIw_rI3da-6u';
+const token=location.hash.slice(1),root=document.getElementById('card');
+window.addEventListener('hashchange',()=>location.reload());
+const money=v=>Number(v).toLocaleString('en-AU',{style:'currency',currency:'AUD'});
+const stamp=v=>new Date(v).toLocaleString('en-AU',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+function el(parent,tag,label,cls){
+ const node=document.createElement(tag);if(label!==undefined)node.textContent=label;
+ if(cls)node.className=cls;parent.append(node);return node;
+}
+function row(label,value,cls){const r=el(root,'div',undefined,'row '+(cls||''));const x=el(r,'span',label);el(r,'b',value);return x}
+function btn(parent,label,fn,cls){const b=el(parent,'button',label,cls);b.type='button';b.onclick=fn;return b}
+const headers={'Content-Type':'application/json',apikey:SUPA_KEY};
+async function call(action,signature=null,reason=null,option=1){
+ const res=await fetch(SUPA_URL+'/rest/v1/rpc/qy_v3_customer',{method:'POST',headers,credentials:'omit',redirect:'error',cache:'no-store',
+   referrerPolicy:'no-referrer',signal:AbortSignal.timeout(15000),body:JSON.stringify({p_token:token,p_action:action,p_signature:signature,p_reason:reason,p_option:option})});
+ if(!res.ok)throw Error('Unavailable');
+ const result=await res.json();
+ if(action==='request_change'){if(!result?.requested)throw Error('Request unconfirmed');notify('change_requested');return result;}
+ if(!result?.quote||!Array.isArray(result.quote.items))return null;
+ if(action!=='view'&&(!result.changed||result.status!==(action==='accept'?'accepted':'declined')))throw Error('Unconfirmed');
+ if(['viewed','accepted','declined','paid'].includes(result.status))notify(result.status);
+ return result;
+}
+function notify(kind){
+ fetch(SUPA_URL+'/functions/v1/notify-tradie',{method:'POST',headers,credentials:'omit',redirect:'error',keepalive:true,body:JSON.stringify({quoteToken:token,eventType:kind})}).catch(()=>{});
+}
+async function payment(action){
+ const res=await fetch(SUPA_URL+'/functions/v1/create-payment',{method:'POST',headers,credentials:'omit',body:JSON.stringify({quoteToken:token,action})});
+ const data=await res.json();if(!res.ok)throw Error(data.error||'Payment unavailable');return data;
+}
+function renderCardPayment(){
+ const panel=el(root,'section');const status=el(panel,'p');
+ payment('availability').then(data=>{
+  if(!data.available)return;
+  el(panel,'h2','Pay by card');
+  const pay=btn(panel,'Open secure Stripe checkout',async()=>{
+   pay.disabled=true;
+   try{const d=await payment('checkout');if(!/^https:\/\/checkout\.stripe\.com\//.test(d.url||''))throw Error('Unexpected payment URL');location.assign(d.url)}
+   catch(e){status.textContent=e.message;pay.disabled=false}
+  },'primary');
+ }).catch(()=>{});
+}
+function changeRequest(){
+ const area=el(root,'section');el(area,'h2','Need a change?');
+ const t=el(area,'textarea');t.maxLength=1000;t.rows=3;t.setAttribute('aria-label','Describe the changes you need');t.placeholder='Describe the changes you would like…';t.style.cssText='width:100%;padding:12px;font:inherit;border:1px solid #bacfc5;border-radius:9px';
+ const m=el(area,'p');m.setAttribute('role','status');
+ const b=btn(area,'Send change request',async()=>{if(t.value.trim().length<3){m.textContent='Please describe your change.';return;}b.disabled=true;try{await call('request_change',null,t.value.trim());m.textContent='Change request sent. It does not change your existing quote.';t.disabled=true}catch(e){m.textContent='Request not confirmed. Please wait before trying again.';b.disabled=false}});
+}
+function unavailable(network){
+ root.replaceChildren();el(root,'h1',network?'Couldn’t connect':'Link unavailable');
+ el(root,'p',network?'Please check your connection and try again.':'This link may have expired or been replaced. Ask the business for a fresh quote link.');
+ if(network)btn(root,'Try again',()=>location.reload());
+}
+function render(data){
+ root.replaceChildren();const q=data.quote,b=data.business||{},bank=data.bank||{};
+ el(root,'div','Quote '+q.number+'  ·  '+data.status,'tag');
+ el(root,'h1',b.name||'Your tradie');
+ el(root,'p',[b.abn?'ABN '+b.abn:'',b.licence?'Licence '+b.licence:'',b.phone,b.email].filter(Boolean).join('  ·  '));
+ el(root,'h2',q.customer?'Prepared for '+q.customer:'Scope of work');
+ el(root,'p','Valid until '+stamp(data.expires));if(q.summary)el(root,'p',q.summary);
+ el(root,'h2','Work and materials');
+ for(const i of q.items){
+   const qty=Number(i.qty??1),price=Number(i.rate??0);
+   const label=row(i.description||'Item',money(qyLine({qty,rate:price})));
+   el(label,'small',qty+' × '+money(price)+(i.optional?' · Optional, excluded from total':''));
+ }
+ if(Number(q.discount)>0)row('Discount applied','−'+money(q.discount));
+ row('GST',money(q.gst||0));row('Total (AUD)',money(q.total),'big');
+ if(Number(q.deposit)>0&&Number(q.deposit)<=100)row('Deposit ('+q.deposit+'%)',money(q.total*q.deposit/100));
+ if(q.notes){el(root,'h2','Notes and terms');el(root,'p',q.notes)}
+ if(data.status==='accepted'){
+  el(root,'h2','Quote accepted');el(root,'p','Your acceptance was recorded. Keep this page for your records.');
+  if((bank.bsb&&bank.account)||bank.payid){
+   el(root,'h2','Payment details');
+   el(root,'p','Confirm these details with the business using a known phone number before transferring money.');
+   if(bank.name)row('Account name',bank.name);
+   if(bank.bsb&&bank.account){row('BSB',bank.bsb);row('Account',bank.account)}
+   if(bank.payid)row('PayID',bank.payid);row('Reference',q.number);
+  }else el(root,'p','Contact the business to arrange payment.');
+ renderCardPayment();changeRequest();
+ }else if(data.status==='declined')el(root,'h2','Quote declined');
+ else if(data.status==='paid')el(root,'h2','Paid · Thank you');
+ else if(['sent','viewed'].includes(data.status)){reply(q,data.packages||[]);changeRequest();}
+ btn(el(root,'div',undefined,'flex'),'Print or save PDF',()=>window.print());
+}
+function qyCents(x){return Math.round((Number(x)+Number.EPSILON)*100)}
+function qyLine(li){return Math.round(Math.round(Number(li.qty)*1000)*qyCents(li.rate)/1000)/100}
+function reply(q,packages=[]){
+ const area=el(root,'section');area.id='reply';el(area,'h2','Your decision');
+ el(area,'p','Sign below to accept the listed work and terms for '+money(q.total)+'. Contact the business for a revised quote if you want any optional items.');
+ let chosen=1,chosenTotal=Number(q.total);
+ if(packages.length){
+  el(area,'h2','Choose your package');
+  const select=el(area,'select');select.setAttribute('aria-label','Quote package');
+  const base=el(select,'option','Essential — '+money(q.total));base.value='1';
+  for(const pkg of packages){const opt=el(select,'option',pkg.label+' — '+money(pkg.total));opt.value=String(pkg.slot);el(area,'p',pkg.label+': '+pkg.description+' ('+money(pkg.total)+' incl. applicable GST)')}
+  const summary=el(area,'p','Signing for '+money(chosenTotal));select.onchange=()=>{chosen=Number(select.value);chosenTotal=chosen===1?Number(q.total):Number(packages.find(x=>x.slot===chosen)?.total);summary.textContent='Signing for '+money(chosenTotal);ctx.clearRect(0,0,pad.width,pad.height);signed=false};
+ }
+ const pad=el(area,'canvas');pad.width=940;pad.height=260;pad.setAttribute('aria-label','Draw your signature');
+ const ctx=pad.getContext('2d');ctx.lineWidth=4;ctx.strokeStyle='#153a32';ctx.lineCap='round';
+ let pen=null,signed=false,busy=false;
+ function pos(e){const r=pad.getBoundingClientRect();return [(e.clientX-r.left)*pad.width/r.width,(e.clientY-r.top)*pad.height/r.height]}
+ pad.onpointerdown=e=>{if(busy)return;pen=e.pointerId;pad.setPointerCapture(pen);ctx.beginPath();ctx.moveTo(...pos(e))};
+ pad.onpointermove=e=>{if(pen!==e.pointerId||busy)return;ctx.lineTo(...pos(e));ctx.stroke();signed=true};
+ pad.onlostpointercapture=pad.onpointerup=pad.onpointercancel=()=>{pen=null};
+ const actions=el(area,'div',undefined,'flex');
+ btn(actions,'Accept quote',()=>{if(!signed){msg.textContent='Draw your signature before accepting.';return}send('accept',pad.toDataURL('image/png'),null,chosen)},'primary');
+ btn(actions,'Clear',()=>{ctx.clearRect(0,0,pad.width,pad.height);signed=false});
+ btn(actions,'Decline…',()=>{form.hidden=!form.hidden;msg.textContent=''});
+ const form=el(area,'div');form.hidden=true;el(form,'h2','Decline this quote?');
+ const tools=el(form,'div',undefined,'flex'),reason=el(tools,'select');reason.setAttribute('aria-label','Reason for declining');
+ for(const r of ['Prefer not to say','Price','Timing','Scope','Other'])el(reason,'option',r);
+ btn(tools,'Confirm decline',()=>send('decline',null,reason.value));
+ const msg=el(area,'p');msg.id='feedback';msg.setAttribute('role','alert');
+ async function send(action,sig,r,option=1){
+  if(busy)return;busy=true;area.querySelectorAll('button,select').forEach(n=>n.disabled=true);
+  msg.textContent='Saving your response…';
+  try{const d=await call(action,sig,r,option);if(!d)throw Error('Unavailable');render(d);window.scrollTo(0,0)}
+  catch{msg.textContent='We couldn’t confirm your response. Reload to check the status before trying again.';btn(area,'Reload quote',()=>location.reload())}
+ }
+}
+(async()=>{if(!/^[0-9a-f]{32}$/.test(token))return unavailable(false);
+ try{const d=await call('view');d?render(d):unavailable(false)}catch{unavailable(true)}})();
+</script></body></html>
