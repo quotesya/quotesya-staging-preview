@@ -1,5 +1,5 @@
 // Static files only. Never cache API requests, customer links, quote data or Stripe responses.
-const CACHE="quotesya-staging-static-20261228-team-v6";
+const CACHE="quotesya-staging-static-20261230-auth-v7";
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(["./index.html","./qy-upgrade.js","./qy-team.js","./offline-draft.html"])).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("quotesya-staging-static-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener("fetch",e=>{
